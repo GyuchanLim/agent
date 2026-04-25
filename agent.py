@@ -72,7 +72,17 @@ def edit_file(path: str, old_str: str, new_str: str) -> str:
         return f"Error: {e}"
 
 
-TOOLS = [read_file, list_files, edit_file]
+messages: list = []
+
+
+@beta_tool
+def clear_cache() -> str:
+    """Clear the agent's conversation history, starting fresh."""
+    messages.clear()
+    return "Cache cleared."
+
+
+TOOLS = [read_file, list_files, edit_file, clear_cache]
 
 
 # ── Agent loop ─────────────────────────────────────────────────────────────────
@@ -133,7 +143,6 @@ def main():
     print(
         f"Code-editing agent (token limit: {token_limit or 'none'}) — type 'exit' to quit\n"
     )
-    messages = []
 
     while True:
         try:
@@ -148,7 +157,7 @@ def main():
             print("Goodbye!")
             break
 
-        messages = run_agent(user_input, messages, token_limit=token_limit)
+        run_agent(user_input, messages, token_limit=token_limit)
 
 
 if __name__ == "__main__":
