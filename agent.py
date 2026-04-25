@@ -74,23 +74,43 @@ TOOLS = [read_file, list_files, edit_file]
 
 # ── Agent loop ─────────────────────────────────────────────────────────────────
 
-def run_agent(user_msg: str, messages: list) -> list:
+def run_agent(user_msg: str, messages: list, token_limit: int | None = None) -> list:
     messages.append({"role": "user", "content": user_msg})
+
+    max_tokens = 4096
+    if token_limit is not None:
+        token_count = client.beta.messages.count_tokens(
+            model=MODEL,
+            tools=TOOLS,
+            messages=messages,
+        )
+        input_tokens = token_count.input_tokens
+        if input_tokens >= token_limit:
+            print(f"\n[Spend guard] Input alone ({input_tokens} tokens) meets or exceeds limit ({token_limit}). Aborting.")
+            messages.pop()
+            return messages
+        max_tokens = min(max_tokens, token_limit - input_tokens)
 
     runner = client.beta.messages.tool_runner(
         model=MODEL,
-        max_tokens=4096,
+        max_tokens=max_tokens,
         tools=TOOLS,
         messages=messages,
     )
 
+    tokens_used = 0
     for message in runner:
+        tokens_used += message.usage.input_tokens + message.usage.output_tokens
         messages.append({"role": "assistant", "content": message.content})
         for block in message.content:
             if block.type == "text" and block.text:
                 print(f"\nAssistant: {block.text}")
             elif block.type == "tool_use":
                 print(f"\n[Tool] {block.name}({json.dumps(block.input)})")
+
+        if token_limit is not None and tokens_used > token_limit:
+            print(f"\n[Spend guard] Token limit {token_limit} exceeded ({tokens_used} used). Stopping.")
+            break
 
     return messages
 
