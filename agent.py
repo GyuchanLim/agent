@@ -11,10 +11,11 @@ import anthropic
 from anthropic import beta_tool
 
 client = anthropic.Anthropic()
-MODEL = "claude-opus-4-6"
+MODEL = "claude-haiku-4-5-20251001"
 
 
 # ── Tools ─────────────────────────────────────────────────────────────────────
+
 
 @beta_tool
 def read_file(path: str) -> str:
@@ -37,7 +38,9 @@ def list_files(path: str = ".") -> str:
         path: Directory path to list. Defaults to current directory.
     """
     try:
-        entries = [e.name + "/" if e.is_dir() else e.name for e in sorted(Path(path).iterdir())]
+        entries = [
+            e.name + "/" if e.is_dir() else e.name for e in sorted(Path(path).iterdir())
+        ]
         return json.dumps(entries)
     except Exception as e:
         return f"Error: {e}"
@@ -74,6 +77,7 @@ TOOLS = [read_file, list_files, edit_file]
 
 # ── Agent loop ─────────────────────────────────────────────────────────────────
 
+
 def run_agent(user_msg: str, messages: list, token_limit: int | None = None) -> list:
     messages.append({"role": "user", "content": user_msg})
 
@@ -81,12 +85,14 @@ def run_agent(user_msg: str, messages: list, token_limit: int | None = None) -> 
     if token_limit is not None:
         token_count = client.beta.messages.count_tokens(
             model=MODEL,
-            tools=TOOLS,
+            tools=[t.to_dict() for t in TOOLS],
             messages=messages,
         )
         input_tokens = token_count.input_tokens
         if input_tokens >= token_limit:
-            print(f"\n[Spend guard] Input alone ({input_tokens} tokens) meets or exceeds limit ({token_limit}). Aborting.")
+            print(
+                f"\n[Spend guard] Input alone ({input_tokens} tokens) meets or exceeds limit ({token_limit}). Aborting."
+            )
             messages.pop()
             return messages
         max_tokens = min(max_tokens, token_limit - input_tokens)
@@ -109,14 +115,24 @@ def run_agent(user_msg: str, messages: list, token_limit: int | None = None) -> 
                 print(f"\n[Tool] {block.name}({json.dumps(block.input)})")
 
         if token_limit is not None and tokens_used > token_limit:
-            print(f"\n[Spend guard] Token limit {token_limit} exceeded ({tokens_used} used). Stopping.")
+            messages.pop()
+            print(
+                f"\n[Spend guard] Token limit {token_limit} exceeded ({tokens_used} used). Stopping."
+            )
             break
 
     return messages
 
 
 def main():
-    print("Code-editing agent (type 'exit' to quit)\n")
+    token_limit = None
+    if "--token-limit" in sys.argv:
+        idx = sys.argv.index("--token-limit")
+        token_limit = int(sys.argv[idx + 1])
+
+    print(
+        f"Code-editing agent (token limit: {token_limit or 'none'}) — type 'exit' to quit\n"
+    )
     messages = []
 
     while True:
@@ -132,7 +148,7 @@ def main():
             print("Goodbye!")
             break
 
-        messages = run_agent(user_input, messages)
+        messages = run_agent(user_input, messages, token_limit=token_limit)
 
 
 if __name__ == "__main__":
