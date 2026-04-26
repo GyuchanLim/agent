@@ -112,9 +112,13 @@ def search_files(pattern: str, path: str = ".") -> str:
         pattern: Text to search for (case-sensitive substring match).
         path: Root directory to search in. Defaults to current directory.
     """
+    _SKIP_DIRS = {".git", "venv", ".venv", "__pycache__", "node_modules", ".mypy_cache", ".ruff_cache"}
+
     try:
         results = []
         for p in sorted(Path(path).rglob("*")):
+            if any(part in _SKIP_DIRS for part in p.parts):
+                continue
             if not p.is_file():
                 continue
             try:
@@ -253,6 +257,7 @@ def main():
             print("Goodbye!")
             break
         if user_input == "/reset":
+            global _session_tokens
             messages.clear()
             _session_tokens = 0
             print("[History and token counter cleared]")
