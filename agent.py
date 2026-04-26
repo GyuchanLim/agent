@@ -30,14 +30,20 @@ SYSTEM = (
 
 
 @beta_tool
-def read_file(path: str) -> str:
+def read_file(path: str, max_lines: int = 0) -> str:
     """Read the contents of a file at the given path.
 
     Args:
         path: Relative or absolute path to the file to read.
+        max_lines: Maximum lines to return. 0 means read the whole file.
     """
     try:
-        return Path(path).read_text()
+        text = Path(path).read_text()
+        lines = text.splitlines()
+        if max_lines > 0 and len(lines) > max_lines:
+            text = "\n".join(lines[:max_lines]) + f"\n... ({len(lines) - max_lines} more lines truncated)"
+        print(f"  → {len(lines)} lines from {path}")
+        return text
     except Exception as e:
         return f"Error: {e}"
 
@@ -53,6 +59,7 @@ def list_files(path: str = ".") -> str:
         entries = [
             e.name + "/" if e.is_dir() else e.name for e in sorted(Path(path).iterdir())
         ]
+        print(f"  → {len(entries)} entries in {path}")
         return json.dumps(entries)
     except Exception as e:
         return f"Error: {e}"
@@ -74,11 +81,13 @@ def edit_file(path: str, old_str: str, new_str: str) -> str:
         if old_str == "":
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(new_str)
+            print(f"  → created {path}")
             return "OK"
         content = p.read_text()
         if old_str not in content:
             return f"Error: old_str not found in {path}"
         p.write_text(content.replace(old_str, new_str, 1))
+        print(f"  → edited {path}")
         return "OK"
     except Exception as e:
         return f"Error: {e}"
