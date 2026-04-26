@@ -94,6 +94,7 @@ def edit_file(path: str, old_str: str, new_str: str) -> str:
 
 
 messages: list = []
+_session_tokens: int = 0
 
 
 @beta_tool
@@ -103,7 +104,37 @@ def clear_cache() -> str:
     return "Cache cleared."
 
 
-TOOLS = [read_file, list_files, edit_file, clear_cache]
+@beta_tool
+def search_files(pattern: str, path: str = ".") -> str:
+    """Search for a text pattern across files recursively.
+
+    Args:
+        pattern: Text to search for (case-sensitive substring match).
+        path: Root directory to search in. Defaults to current directory.
+    """
+    try:
+        results = []
+        for p in sorted(Path(path).rglob("*")):
+            if not p.is_file():
+                continue
+            try:
+                for i, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
+                    if pattern in line:
+                        results.append(f"{p}:{i}: {line.rstrip()}")
+            except Exception:
+                continue
+        if not results:
+            return "No matches found."
+        out = "\n".join(results[:100])
+        if len(results) > 100:
+            out += f"\n... ({len(results) - 100} more matches truncated)"
+        print(f"  → {len(results)} match(es) for '{pattern}'")
+        return out
+    except Exception as e:
+        return f"Error: {e}"
+
+
+TOOLS = [read_file, list_files, edit_file, clear_cache, search_files]
 
 
 # ── Agent loop ─────────────────────────────────────────────────────────────────
@@ -155,7 +186,9 @@ def run_agent(
             )
             break
 
-    print(f"\n[Tokens] {tokens_used:,} this turn")
+    global _session_tokens
+    _session_tokens += tokens_used
+    print(f"\n[Tokens] {tokens_used:,} this turn | {_session_tokens:,} session total")
     return messages
 
 
@@ -168,8 +201,15 @@ Options:
   --help                Show this message and exit
 
 REPL commands:
-  /reset                Clear conversation history
+  /reset                Clear conversation history and token counter
   exit / quit           Exit the agent
+
+Tools available to the model:
+  read_file             Read a file (supports max_lines)
+  list_files            List directory contents
+  edit_file             Edit or create a file
+  search_files          Search for text across files recursively
+  clear_cache           Clear conversation history (model-initiated)
 """.format(model=MODEL)
 
 
@@ -214,7 +254,8 @@ def main():
             break
         if user_input == "/reset":
             messages.clear()
-            print("[History cleared]")
+            _session_tokens = 0
+            print("[History and token counter cleared]")
             continue
 
         run_agent(user_input, messages, token_limit=token_limit, model=model)
