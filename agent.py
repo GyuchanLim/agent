@@ -4,14 +4,26 @@ A code-editing agent using Claude — based on https://ampcode.com/notes/how-to-
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
 import anthropic
 from anthropic import beta_tool
 
-client = anthropic.Anthropic()
+_api_key = os.environ.get("ANTHROPIC_API_KEY")
+if not _api_key:
+    print("Error: ANTHROPIC_API_KEY environment variable is not set.", file=sys.stderr)
+    sys.exit(1)
+
+client = anthropic.Anthropic(api_key=_api_key)
 MODEL = "claude-haiku-4-5-20251001"
+
+SYSTEM = (
+    "You are a code-editing agent. You can read files, list directories, and edit files. "
+    "When asked to make changes, prefer small, targeted edits. "
+    "Always verify your changes make sense before returning."
+)
 
 
 # ── Tools ─────────────────────────────────────────────────────────────────────
@@ -88,13 +100,15 @@ TOOLS = [read_file, list_files, edit_file, clear_cache]
 # ── Agent loop ─────────────────────────────────────────────────────────────────
 
 
-def run_agent(user_msg: str, messages: list, token_limit: int | None = None) -> list:
+def run_agent(
+    user_msg: str, messages: list, token_limit: int | None = None, model: str = MODEL
+) -> list:
     messages.append({"role": "user", "content": user_msg})
 
     max_tokens = 4096
     if token_limit is not None:
         token_count = client.beta.messages.count_tokens(
-            model=MODEL,
+            model=model,
             tools=[t.to_dict() for t in TOOLS],
             messages=messages,
         )
@@ -108,8 +122,9 @@ def run_agent(user_msg: str, messages: list, token_limit: int | None = None) -> 
         max_tokens = min(max_tokens, token_limit - input_tokens)
 
     runner = client.beta.messages.tool_runner(
-        model=MODEL,
+        model=model,
         max_tokens=max_tokens,
+        system=SYSTEM,
         tools=TOOLS,
         messages=messages,
     )
@@ -138,10 +153,23 @@ def main():
     token_limit = None
     if "--token-limit" in sys.argv:
         idx = sys.argv.index("--token-limit")
-        token_limit = int(sys.argv[idx + 1])
+        try:
+            token_limit = int(sys.argv[idx + 1])
+        except (IndexError, ValueError):
+            print("Error: --token-limit requires an integer argument.", file=sys.stderr)
+            sys.exit(1)
+
+    model = MODEL
+    if "--model" in sys.argv:
+        idx = sys.argv.index("--model")
+        try:
+            model = sys.argv[idx + 1]
+        except IndexError:
+            print("Error: --model requires a model ID argument.", file=sys.stderr)
+            sys.exit(1)
 
     print(
-        f"Code-editing agent (token limit: {token_limit or 'none'}) — type 'exit' to quit\n"
+        f"Code-editing agent (model: {model}, token limit: {token_limit or 'none'}) — type 'exit' to quit\n"
     )
 
     while True:
@@ -157,7 +185,7 @@ def main():
             print("Goodbye!")
             break
 
-        run_agent(user_input, messages, token_limit=token_limit)
+        run_agent(user_input, messages, token_limit=token_limit, model=model)
 
 
 if __name__ == "__main__":
