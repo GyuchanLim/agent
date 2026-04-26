@@ -32,6 +32,9 @@ export ANTHROPIC_API_KEY=your_key_here
 
 # Run the agent
 python agent.py
+
+# Optionally cap total token spend per session
+python agent.py --token-limit 50000
 ```
 
 You'll get an interactive prompt. Type your request and the agent will use its tools to fulfill it. Type `exit` or `quit` to stop.
@@ -39,7 +42,7 @@ You'll get an interactive prompt. Type your request and the agent will use its t
 ### Example session
 
 ```
-Code-editing agent (type 'exit' to quit)
+Code-editing agent (token limit: none) — type 'exit' to quit
 
 You: list the files in the current directory
 [Tool] list_files({"path": "."})
@@ -60,3 +63,4 @@ Goodbye!
 | `read_file` | Read the contents of a file |
 | `list_files` | List files and directories at a path |
 | `edit_file` | Replace text in a file, or create a new file |
+| `clear_cache` | Reset the conversation history, starting fresh |

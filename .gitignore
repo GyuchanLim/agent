@@ -30,3 +30,6 @@ secret-file.txt
 # OS
 .DS_Store
 Thumbs.db
+
+# claude
+.claude
