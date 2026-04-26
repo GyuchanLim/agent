@@ -146,10 +146,29 @@ def run_agent(
             )
             break
 
+    print(f"\n[Tokens] {tokens_used:,} this turn")
     return messages
 
 
+USAGE = """\
+Usage: agent.py [OPTIONS]
+
+Options:
+  --model MODEL         Model ID to use (default: {model})
+  --token-limit N       Stop if token spend exceeds N per session
+  --help                Show this message and exit
+
+REPL commands:
+  /reset                Clear conversation history
+  exit / quit           Exit the agent
+""".format(model=MODEL)
+
+
 def main():
+    if "--help" in sys.argv or "-h" in sys.argv:
+        print(USAGE)
+        sys.exit(0)
+
     token_limit = None
     if "--token-limit" in sys.argv:
         idx = sys.argv.index("--token-limit")
@@ -184,6 +203,10 @@ def main():
         if user_input.lower() in ("exit", "quit"):
             print("Goodbye!")
             break
+        if user_input == "/reset":
+            messages.clear()
+            print("[History cleared]")
+            continue
 
         run_agent(user_input, messages, token_limit=token_limit, model=model)
 
